@@ -3,7 +3,9 @@
 // otomatis mengarah ke backend Express di http://localhost:3000/api.
 // Bisa diubah lewat localStorage.setItem('API_BASE', 'http://...')
 const DEFAULT_API_BASE =
-  window.location.port === '3000' ? '/api' : 'http://localhost:3000/api';
+  window.location.port === '3000'
+    ? '/api'
+    : 'https://maraville-ecommerce.vercel.app/api';
 
 export const API_BASE = localStorage.getItem('API_BASE') || DEFAULT_API_BASE;
 
