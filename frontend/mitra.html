@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mitra &amp; Ulasan Pelanggan — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section style="background:#fff">
+      <div class="w">
+        <h2>Kata Pelanggan</h2>
+        <div class="cols" id="rev"></div>
+        <form class="box" id="fUlasan" style="margin-top:20px;max-width:520px">
+          <h3>Tulis Ulasan Anda</h3>
+          <label>Nama<input name="nama" required></label>
+          <label>Produk (opsional)
+            <select name="product_id" id="revProd"></select>
+          </label>
+          <label>Rating
+            <select name="rating">
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★ (4)</option>
+              <option value="3">★★★ (3)</option>
+              <option value="2">★★ (2)</option>
+              <option value="1">★ (1)</option>
+            </select>
+          </label>
+          <label>Komentar<textarea name="komentar" rows="2" required></textarea></label>
+          <button class="p" type="submit">Kirim Ulasan</button>
+          <div id="ulasanRes"></div>
+        </form>
+      </div>
+    </section>
+
+    <section>
+      <div class="w">
+        <h2>Mitra Kami</h2>
+        <div class="cols" id="mit"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, esc, apiFetch } from './js/api.js';
+    import { initLayout } from './js/layout.js';
+
+    const JENIS_MITRA = {
+      pemasok_tenun: 'Pemasok Tenun & Benang',
+      kelompok_penenun: 'Kelompok Penenun',
+      ekspedisi: 'Ekspedisi Antarpulau',
+      dekranasda: 'Dekranasda',
+      sanggar_sekolah_eo: 'Sanggar, Sekolah & EO',
+      konten_kreator: 'Konten Kreator'
+    };
+
+    const { products } = await initLayout('mitra');
+
+    $('#revProd').innerHTML =
+      `<option value="">-- Umum / Layanan Toko --</option>` +
+      products.map((x) => `<option value="${x.id}">${esc(x.nama)}</option>`).join('');
+
+    async function loadReviews() {
+      const r = await apiFetch('/reviews');
+      $('#rev').innerHTML =
+        r
+          .map(
+            (x) => `<div class="box">
+            <b>${esc(x.nama)}</b> <span class="muted">${'★'.repeat(x.rating)}</span>
+            ${x.nama_produk ? `<br><span class="badge">${esc(x.nama_produk)}</span>` : ''}
+            <p>${esc(x.komentar)}</p>
+          </div>`
+          )
+          .join('') || '<p class="muted">Belum ada ulasan.</p>';
+    }
+
+    const m = await apiFetch('/partners');
+    $('#mit').innerHTML =
+      m
+        .map(
+          (x) => `<div class="box">
+          <b>${esc(x.nama)}</b><br>
+          <span class="badge">${JENIS_MITRA[x.jenis] || esc(x.jenis)}</span>
+          ${x.lokasi ? `<span class="muted"> &bull; ${esc(x.lokasi)}</span>` : ''}
+          <p>${esc(x.deskripsi)}</p>
+        </div>`
+        )
+        .join('') || '<p class="muted">Segera hadir.</p>';
+
+    await loadReviews();
+
+    $('#fUlasan').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch('/reviews', {
+          method: 'POST',
+          body: Object.fromEntries(new FormData(e.target))
+        });
+        e.target.reset();
+        $('#ulasanRes').innerHTML = '<div class="msg ok">Terima kasih atas ulasan Anda!</div>';
+        loadReviews();
+      } catch (err) {
+        $('#ulasanRes').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
+  </script>
+</body>
+</html>

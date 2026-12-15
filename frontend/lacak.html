@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lacak Pesanan &amp; Keluhan — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section>
+      <div class="w">
+        <h2>Lacak Pesanan &amp; Penanganan Keluhan</h2>
+        <div class="cols">
+          <div class="box">
+            <h3>Lacak Status Pesanan</h3>
+            <label>Kode Pesanan<input id="lk" placeholder="Contoh: MM..."></label>
+            <label>4 Digit Terakhir Nomor WhatsApp<input id="lw" maxlength="4" placeholder="1234"></label>
+            <button class="p" id="btnLacak" type="button">Cek Status</button>
+            <div id="lres"></div>
+          </div>
+
+          <form class="box" id="fKeluhan">
+            <h3>Layanan Keluhan Pelanggan</h3>
+            <label>Kode Pesanan (opsional)<input name="order_kode" placeholder="MM..."></label>
+            <label>Nama<input name="nama" required></label>
+            <label>Nomor WhatsApp<input name="no_wa" inputmode="tel" required></label>
+            <label>Kategori Keluhan
+              <select name="kategori">
+                <option value="ukuran">Ukuran / Jahitan</option>
+                <option value="kualitas">Kualitas Kain / Produk</option>
+                <option value="pengiriman">Pengiriman / Ekspedisi</option>
+                <option value="pembayaran">Pembayaran</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+            </label>
+            <label>Detail Keluhan<textarea name="isi_keluhan" rows="2" required></textarea></label>
+            <button class="p" type="submit">Kirim Keluhan</button>
+            <div id="keluhanRes"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, rp, esc, apiFetch } from './js/api.js';
+    import { initLayout } from './js/layout.js';
+
+    await initLayout('lacak');
+
+    $('#btnLacak').onclick = async () => {
+      try {
+        const o = await apiFetch(
+          `/orders/${encodeURIComponent($('#lk').value.trim())}?wa=${encodeURIComponent($('#lw').value)}`
+        );
+        $('#lres').innerHTML = `<div class="msg ok">
+          Pesanan <b>${o.kode}</b> (${o.tipe})<br>
+          Status: <b>${o.status.replace('_', ' ')}</b><br>
+          Pembayaran: ${o.status_bayar.replace('_', ' ')}<br>
+          Total: ${rp(o.total)}${o.dp ? ` (DP ${rp(o.dp)})` : ''}<br>
+          Estimasi selesai: ${o.estimasi_selesai || '-'}<br>
+          ${o.no_resi ? `Ekspedisi: <b>${esc(o.ekspedisi)}</b> &bull; Resi: <b>${esc(o.no_resi)}</b>` : ''}
+        </div>`;
+      } catch (err) {
+        $('#lres').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
+
+    $('#fKeluhan').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch('/complaints', {
+          method: 'POST',
+          body: Object.fromEntries(new FormData(e.target))
+        });
+        e.target.reset();
+        $('#keluhanRes').innerHTML = '<div class="msg ok">Keluhan diterima. Tim kami akan segera menindaklanjuti via WhatsApp.</div>';
+      } catch (err) {
+        $('#keluhanRes').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
+  </script>
+</body>
+</html>

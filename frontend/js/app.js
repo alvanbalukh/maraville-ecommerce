@@ -1,0 +1,209 @@
+import { $, rp, esc, apiFetch } from './api.js';
+import { initLayout, addToCart } from './layout.js';
+
+let P = [];
+
+function getProductImages(p) {
+  if (Array.isArray(p.images) && p.images.length) return p.images;
+  return p.gambar_url ? [p.gambar_url] : [];
+}
+
+function setCardImage(card, p, idx) {
+  const imgs = getProductImages(p);
+  if (!imgs.length) return;
+  const safeIdx = ((idx % imgs.length) + imgs.length) % imgs.length;
+  card.dataset.idx = safeIdx;
+  const imgEl = card.querySelector('.img');
+  if (imgEl) imgEl.style.backgroundImage = `url('${esc(imgs[safeIdx])}')`;
+  const countEl = card.querySelector('.img-count');
+  if (countEl) countEl.textContent = `${safeIdx + 1}/${imgs.length}`;
+  card.querySelectorAll('.thumb').forEach((th, i) => th.classList.toggle('on', i === safeIdx));
+}
+
+function openProductModal(productId, startIdx = 0) {
+  const p = P.find((x) => x.id == productId);
+  if (!p) return;
+  const imgs = getProductImages(p);
+  let idx = imgs.length ? ((startIdx % imgs.length) + imgs.length) % imgs.length : 0;
+
+  const renderGallery = () => {
+    const main = $('#prodDetail .gallery-main');
+    if (main) {
+      main.style.backgroundImage = imgs.length ? `url('${esc(imgs[idx])}')` : '';
+    }
+    const cnt = $('#prodDetail .img-count');
+    if (cnt) cnt.textContent = `${idx + 1}/${imgs.length}`;
+    $('#prodDetail').querySelectorAll('.thumb').forEach((th, i) => th.classList.toggle('on', i === idx));
+  };
+
+  $('#prodDetail').innerHTML = `
+    <div class="img-wrap">
+      <div class="gallery-main" style="${imgs.length ? `background-image:url('${esc(imgs[idx])}')` : ''}"></div>
+      ${
+        imgs.length > 1
+          ? `<button type="button" class="img-nav prev" id="mPrev" aria-label="Foto sebelumnya">&lsaquo;</button>
+             <button type="button" class="img-nav next" id="mNext" aria-label="Foto berikutnya">&rsaquo;</button>
+             <span class="img-count">${idx + 1}/${imgs.length}</span>`
+          : ''
+      }
+    </div>
+    ${
+      imgs.length > 1
+        ? `<div class="thumbs" style="padding:10px 0 0">${imgs
+            .map(
+              (url, i) =>
+                `<button type="button" class="thumb ${i === idx ? 'on' : ''}" data-mi="${i}" style="background-image:url('${esc(url)}')" aria-label="Foto ${i + 1}"></button>`
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <h3 style="margin-top:14px">${esc(p.nama)}</h3>
+    <p class="muted" style="margin:4px 0">${esc(p.kategori)}${p.asal_daerah ? ' &bull; ' + esc(p.asal_daerah) : ''}</p>
+    <p class="price" style="margin:6px 0">${rp(p.harga)}${p.is_custom ? ' (mulai dari)' : ''}</p>
+    <span class="badge">Estimasi &plusmn;${p.estimasi_hari || 3} hari${p.kode_keaslian ? ' &bull; ' + esc(p.kode_keaslian) : ''}</span>
+    <p>${esc(p.deskripsi)}</p>
+    ${
+      p.cerita_motif
+        ? `<p class="muted"><b>Cerita motif:</b> ${esc(p.cerita_motif)}${p.nama_penenun ? `<br><b>Penenun:</b> ${esc(p.nama_penenun)}` : ''}</p>`
+        : ''
+    }
+    ${p.video_url ? `<p><a href="${esc(p.video_url)}" target="_blank" rel="noopener">Lihat video produk</a></p>` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+      ${
+        !p.is_custom && p.stok < 1
+          ? '<span class="err">Stok habis</span>'
+          : `<button type="button" class="p add" data-id="${p.id}">Tambah ke keranjang</button>`
+      }
+      <button type="button" id="mClose">Tutup</button>
+    </div>`;
+
+  if (imgs.length > 1) {
+    $('#mPrev').onclick = () => {
+      idx = (idx - 1 + imgs.length) % imgs.length;
+      renderGallery();
+    };
+    $('#mNext').onclick = () => {
+      idx = (idx + 1) % imgs.length;
+      renderGallery();
+    };
+    $('#prodDetail').querySelectorAll('.thumb').forEach((th) => {
+      th.onclick = () => {
+        idx = Number(th.dataset.mi);
+        renderGallery();
+      };
+    });
+  }
+  $('#mClose').onclick = () => $('#dProd').close();
+  $('#dProd').showModal();
+}
+
+function drawProd(list) {
+  $('#prod').innerHTML = list.length
+    ? list
+        .map((p) => {
+          const imgs = getProductImages(p);
+          return `
+      <div class="card" data-pid="${p.id}" data-idx="0">
+        <div class="img-wrap">
+          <div class="img" data-open="${p.id}" style="${imgs.length ? `background-image:url('${esc(imgs[0])}')` : ''}" title="Klik untuk melihat detail &amp; galeri foto"></div>
+          ${
+            imgs.length > 1
+              ? `<button type="button" class="img-nav prev" data-slide="-1" aria-label="Foto sebelumnya">&lsaquo;</button>
+                 <button type="button" class="img-nav next" data-slide="1" aria-label="Foto berikutnya">&rsaquo;</button>
+                 <span class="img-count">1/${imgs.length}</span>`
+              : ''
+          }
+        </div>
+        ${
+          imgs.length > 1
+            ? `<div class="thumbs">${imgs
+                .map(
+                  (url, i) =>
+                    `<button type="button" class="thumb ${i === 0 ? 'on' : ''}" data-ti="${i}" style="background-image:url('${esc(url)}')" aria-label="Pilih foto ${i + 1}"></button>`
+                )
+                .join('')}</div>`
+            : ''
+        }
+        <div class="b">
+          <h3>${esc(p.nama)}</h3>
+          <span class="muted">${esc(p.kategori)}${p.asal_daerah ? ' &bull; ' + esc(p.asal_daerah) : ''}</span>
+          <span class="price">${rp(p.harga)}${p.is_custom ? ' (mulai dari)' : ''}</span>
+          <span class="badge">Estimasi &plusmn;${p.estimasi_hari || 3} hari${p.kode_keaslian ? ' &bull; ' + esc(p.kode_keaslian) : ''}</span>
+          <span class="muted">${esc(p.deskripsi)}</span>
+          ${
+            p.cerita_motif
+              ? `<details><summary>Cerita motif &amp; penenun</summary><p class="muted">${esc(p.cerita_motif)}${p.nama_penenun ? '<br><b>Penenun:</b> ' + esc(p.nama_penenun) : ''}</p></details>`
+              : ''
+          }
+          ${p.video_url ? `<a class="muted" href="${esc(p.video_url)}" target="_blank" rel="noopener">Lihat video produk</a>` : ''}
+          ${
+            !p.is_custom && p.stok < 1
+              ? '<span class="err">Stok habis</span>'
+              : `<button data-id="${p.id}" class="add">Tambah ke keranjang</button>`
+          }
+        </div>
+      </div>`;
+        })
+        .join('')
+    : '<p class="muted">Belum ada produk di kategori ini.</p>';
+}
+
+async function init() {
+  try {
+    const { products, settings } = await initLayout('index');
+    P = products;
+    if (settings.tagline) $('#tagline').textContent = settings.tagline;
+
+    const c = await apiFetch('/categories');
+    $('#tabs').innerHTML =
+      `<button class="on" data-k="">Semua</button>` +
+      c.map((x) => `<button data-k="${x.slug}">${esc(x.nama)}</button>`).join('');
+    drawProd(P);
+  } catch (err) {
+    $('#prod').innerHTML = `<div class="msg err">Gagal terhubung ke backend API (${esc(err.message)}). Pastikan backend Node.js dan MySQL XAMPP sudah berjalan.</div>`;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.dataset.k !== undefined && t.closest('#tabs')) {
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === t));
+    drawProd(t.dataset.k ? P.filter((p) => p.slug === t.dataset.k) : P);
+  }
+  if (t.dataset.slide) {
+    const card = t.closest('.card');
+    const p = P.find((x) => x.id == card?.dataset.pid);
+    if (p) setCardImage(card, p, Number(card.dataset.idx || 0) + Number(t.dataset.slide));
+  }
+  if (t.dataset.ti !== undefined) {
+    const card = t.closest('.card');
+    const p = P.find((x) => x.id == card?.dataset.pid);
+    if (p) setCardImage(card, p, Number(t.dataset.ti));
+  }
+  if (t.dataset.open) {
+    const card = t.closest('.card');
+    openProductModal(t.dataset.open, Number(card?.dataset.idx || 0));
+  }
+  if (t.classList.contains('add')) {
+    addToCart(t.dataset.id, 1);
+    t.textContent = 'Ditambahkan ✓';
+  }
+});
+
+$('#btnCekAsli').onclick = async () => {
+  try {
+    const d = await apiFetch(`/keaslian/${encodeURIComponent($('#kodeAsli').value.trim())}`);
+    const p = d.produk;
+    $('#asliRes').innerHTML = `<div class="msg ok">
+      <b>Terverifikasi Asli (${esc(p.kode_keaslian)})</b><br>
+      Produk: ${esc(p.nama)} (${esc(p.kategori)})<br>
+      Asal Daerah: ${esc(p.asal_daerah || '-')}<br>
+      Penenun: ${esc(p.nama_penenun || '-')}<br>
+      Cerita Motif: ${esc(p.cerita_motif || '-')}
+    </div>`;
+  } catch (err) {
+    $('#asliRes').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+  }
+};
+
+init();

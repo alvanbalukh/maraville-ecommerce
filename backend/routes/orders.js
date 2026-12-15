@@ -1,0 +1,196 @@
+const express = require('express');
+const { queryOne, transaction, getSettings } = require('../config/db');
+
+const router = express.Router();
+
+router.post('/', async (req, res) => {
+  const b = req.body || {};
+  const items = Array.isArray(b.items) ? b.items : [];
+  if (!b.nama_penerima || !b.no_wa || !items.length) {
+    return res.status(400).json({ error: 'Isi nama penerima, nomor WhatsApp, dan pilih produk.' });
+  }
+
+  try {
+    const S = await getSettings();
+    const result = await transaction(async (conn) => {
+      let sub = 0;
+      let isCustom = false;
+      let maxEstimasi = 2;
+      const rows = [];
+
+      for (const item of items) {
+        const [pRows] = await conn.execute(
+          `SELECT p.*, c.slug FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id = ? AND p.is_active = 1 FOR UPDATE`,
+          [item.product_id]
+        );
+        const p = pRows[0];
+        const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+        if (!p) throw new Error('Produk tidak ditemukan.');
+        if (!p.is_custom && p.stok < qty) {
+          throw new Error(`Stok ${p.nama} tinggal ${p.stok}.`);
+        }
+        if (p.is_custom) isCustom = true;
+        if (p.estimasi_hari && p.estimasi_hari > maxEstimasi) {
+          maxEstimasi = p.estimasi_hari;
+        }
+        sub += p.harga * qty;
+        rows.push({ p, qty });
+      }
+
+      const [mRows] = await conn.execute(
+        'SELECT * FROM payment_methods WHERE kode = ? AND is_active = 1',
+        [b.metode_bayar]
+      );
+      const m = mRows[0];
+      if (!m) throw new Error('Pilih metode pembayaran yang tersedia.');
+
+      const isKupang = /kupang/i.test(b.kota || '');
+      if (m.kelompok === 'cod' && (isCustom || b.ambil || !isKupang)) {
+        throw new Error('COD hanya untuk pembelian produk jadi yang dikirim ke alamat di Kupang.');
+      }
+
+      // Cek voucher jika ada
+      let diskon = 0;
+      let voucherKode = null;
+      if (b.voucher_kode) {
+        const vCode = String(b.voucher_kode).trim().toUpperCase();
+        const [vRows] = await conn.execute(
+          'SELECT * FROM vouchers WHERE UPPER(kode) = ? AND is_active = 1 FOR UPDATE',
+          [vCode]
+        );
+        const v = vRows[0];
+        if (!v) throw new Error('Kode voucher tidak ditemukan.');
+        if (v.berlaku_sampai && new Date(v.berlaku_sampai) < new Date(new Date().toDateString())) {
+          throw new Error('Masa berlaku voucher sudah habis.');
+        }
+        if (v.terpakai >= v.kuota) throw new Error('Kuota voucher sudah habis.');
+        if (sub < v.min_belanja) {
+          throw new Error(`Minimal belanja Rp${Number(v.min_belanja).toLocaleString('id-ID')} untuk voucher ini.`);
+        }
+        diskon =
+          v.tipe_diskon === 'persen'
+            ? Math.round((sub * v.nilai_diskon) / 100)
+            : Math.min(sub, v.nilai_diskon);
+        voucherKode = v.kode;
+        await conn.execute('UPDATE vouchers SET terpakai = terpakai + 1 WHERE id = ?', [v.id]);
+      }
+
+      const ongkir = b.ambil
+        ? 0
+        : isKupang
+          ? Number(S.ongkir_kupang || 15000)
+          : Number(S.ongkir_luar || 60000);
+
+      const total = Math.max(0, sub - diskon) + ongkir + Number(m.biaya || 0);
+      const kode = 'MM' + Date.now().toString(36).toUpperCase();
+
+      let tipe = 'beli';
+      if (rows.some((x) => /seragam/i.test(x.p.slug))) tipe = 'seragam';
+      else if (rows.some((x) => /sewa/i.test(x.p.slug))) tipe = 'sewa';
+      else if (isCustom) tipe = 'custom';
+
+      const dp = tipe !== 'beli' ? Math.round(total * 0.5) : 0;
+
+      const estDate = new Date();
+      estDate.setDate(estDate.getDate() + maxEstimasi);
+      const estimasiSelesai = estDate.toISOString().slice(0, 10);
+
+      const validSegmen = ['umum', 'komunitas', 'instansi', 'luar_ntt'];
+      const segmen = validSegmen.includes(b.segmen) ? b.segmen : isKupang ? 'umum' : 'luar_ntt';
+
+      const [orderRes] = await conn.execute(
+        `INSERT INTO orders
+          (kode, user_id, nama_penerima, no_wa, alamat, kota, segmen, tipe, metode_bayar, biaya_bayar, voucher_kode, diskon, ukuran, catatan, estimasi_selesai, subtotal, ongkir, total, dp)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          kode,
+          req.uid || null,
+          b.nama_penerima.trim(),
+          b.no_wa.trim(),
+          (b.alamat || '').trim(),
+          (b.kota || '').trim(),
+          segmen,
+          tipe,
+          m.kode,
+          m.biaya || 0,
+          voucherKode,
+          diskon,
+          (b.ukuran || '').trim(),
+          (b.catatan || '').trim(),
+          estimasiSelesai,
+          sub,
+          ongkir,
+          total,
+          dp
+        ]
+      );
+
+      for (const { p, qty } of rows) {
+        await conn.execute(
+          'INSERT INTO order_items (order_id, product_id, qty, harga_satuan) VALUES (?, ?, ?, ?)',
+          [orderRes.insertId, p.id, qty, p.harga]
+        );
+        if (!p.is_custom) {
+          await conn.execute('UPDATE products SET stok = stok - ? WHERE id = ?', [qty, p.id]);
+        }
+      }
+
+      const bayar = ['cod', 'toko'].includes(m.kelompok) ? 0 : dp || total;
+      return {
+        kode,
+        tipe,
+        total,
+        diskon,
+        dp,
+        bayar,
+        estimasi_selesai: estimasiSelesai,
+        metode: m.nama,
+        kelompok: m.kelompok,
+        instruksi: m.instruksi,
+        biaya: m.biaya,
+        wa: S.wa
+      };
+    });
+
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get('/:kode', async (req, res, next) => {
+  try {
+    const o = await queryOne(
+      'SELECT kode, status, status_bayar, metode_bayar, total, diskon, dp, tipe, estimasi_selesai, ekspedisi, no_resi, created_at, no_wa FROM orders WHERE kode = ?',
+      [req.params.kode.toUpperCase()]
+    );
+    if (!o || String(o.no_wa).slice(-4) !== String(req.query.wa || '').slice(-4)) {
+      return res
+        .status(404)
+        .json({ error: 'Pesanan tidak ditemukan. Cek kode dan 4 digit terakhir nomor WhatsApp.' });
+    }
+    delete o.no_wa;
+    res.json(o);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:kode/konfirmasi', async (req, res, next) => {
+  try {
+    const o = await queryOne('SELECT * FROM orders WHERE kode = ?', [req.params.kode.toUpperCase()]);
+    if (!o || String(o.no_wa).slice(-4) !== String(req.body.wa || '').slice(-4)) {
+      return res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+    }
+    if (o.status_bayar === 'lunas') return res.json({ ok: true });
+    await require('../config/db').pool.execute(
+      "UPDATE orders SET status_bayar = 'menunggu_verifikasi', no_referensi = ? WHERE id = ?",
+      [String(req.body.no_referensi || '').slice(0, 80), o.id]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

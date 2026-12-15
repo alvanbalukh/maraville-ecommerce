@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Member &amp; Poin Loyalitas — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section style="background:#fff">
+      <div class="w">
+        <h2>Member &amp; Poin Loyalitas</h2>
+        <div class="cols">
+          <div>
+            <p>Daftar sebagai member Maraville Modiest. Setiap pesanan yang selesai otomatis menambah poin yang dapat ditukar menjadi voucher potongan belanja.</p>
+            <button class="p" id="btnDaftar">Daftar atau Masuk</button>
+          </div>
+          <div class="box" id="meBox">
+            <p class="muted">Masuk untuk melihat poin, riwayat pesanan, dan tukar poin voucher.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, rp, esc, apiFetch } from './js/api.js';
+    import { initLayout } from './js/layout.js';
+
+    await initLayout('member');
+
+    $('#btnDaftar').onclick = () => $('#dAkun').showModal();
+
+    async function loadMe() {
+      const tok = localStorage.getItem('tok') || '';
+      if (!tok) return;
+      try {
+        const u = await apiFetch('/me');
+        $('#meBox').innerHTML = `
+          <b>${esc(u.nama)}</b> <span class="badge">${esc(u.segmen)}</span>
+          <p>Poin Anda: <b>${u.poin}</b>
+            ${u.poin >= 10 ? `<button type="button" class="btn" id="btnRedeem" style="margin-left:8px">Tukar 10 Poin &rarr; Voucher Rp20rb</button>` : ''}
+          </p>
+          <div id="redeemRes"></div>
+          <h4>Riwayat Pesanan</h4>
+          ${
+            u.orders
+              .map(
+                (o) => `<div class="row">
+                <span><b>${o.kode}</b> (${o.tipe})<br><span class="muted">${o.no_resi ? 'Resi: ' + esc(o.no_resi) : 'Est. selesai: ' + (o.estimasi_selesai || '-')}</span></span>
+                <span class="muted">${o.status.replace('_', ' ')}, ${rp(o.total)}</span>
+              </div>`
+              )
+              .join('') || '<p class="muted">Belum ada pesanan.</p>'
+          }
+          <p style="margin-top:12px"><button class="link" id="keluar">Keluar</button></p>`;
+
+        $('#keluar').onclick = () => {
+          localStorage.removeItem('tok');
+          location.reload();
+        };
+        const btnRedeem = $('#btnRedeem');
+        if (btnRedeem) {
+          btnRedeem.onclick = async () => {
+            try {
+              const d = await apiFetch('/me/redeem', { method: 'POST' });
+              $('#redeemRes').innerHTML = `<div class="msg ok">Berhasil! Gunakan kode voucher <b>${d.kode}</b> (potongan ${rp(d.nilai_diskon)}, min. belanja ${rp(d.min_belanja)}) saat checkout.</div>`;
+            } catch (err) {
+              $('#redeemRes').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+            }
+          };
+        }
+      } catch {
+        localStorage.removeItem('tok');
+      }
+    }
+
+    loadMe();
+  </script>
+</body>
+</html>

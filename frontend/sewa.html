@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sewa Tenun &amp; Paket Acara — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section style="background:#fff">
+      <div class="w">
+        <h2>Sewa Tenun &amp; Paket Acara</h2>
+        <p class="muted">Sewa kain tenun, busana adat, dan paket acara untuk wisuda, pesta, sanggar tari, maupun event EO. Uang muka (DP) 50% dibayar saat pemesanan.</p>
+        <div class="grid" id="sewaList" style="margin-top:20px"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="w">
+        <h2>Atur Jadwal &amp; Pesan Sewa</h2>
+        <form class="box" id="fSewa" style="max-width:600px">
+          <label>Pilih Paket / Busana Sewa
+            <select name="product_id" id="sewaSelect" required></select>
+          </label>
+          <div class="cols" style="gap:12px">
+            <label>Tanggal Acara / Mulai Sewa<input name="tanggal_acara" type="date" required></label>
+            <label>Lama Sewa (Hari)<input name="lama_sewa" type="number" min="1" value="1" required></label>
+          </div>
+          <div class="cols" style="gap:12px">
+            <label>Jenis Acara
+              <select name="jenis_acara">
+                <option value="Wisuda">Wisuda</option>
+                <option value="Acara Adat / Pernikahan">Acara Adat / Pernikahan</option>
+                <option value="Sanggar / Pentas Seni">Sanggar / Pentas Seni</option>
+                <option value="Event EO / Kantor">Event EO / Kantor</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </label>
+            <label>Jumlah Set / Orang<input name="qty" type="number" min="1" value="1" required></label>
+          </div>
+          <label>Catatan Tambahan (ukuran, warna, atau permintaan khusus)
+            <textarea name="catatan" rows="2" placeholder="Contoh: Butuh 2 kain motif Flores dan 1 selendang"></textarea>
+          </label>
+          <button class="p" type="submit">Masukkan ke Keranjang &amp; Checkout</button>
+          <div id="sewaMsg"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, rp, esc } from './js/api.js';
+    import { initLayout, addToCart } from './js/layout.js';
+
+    const { products } = await initLayout('sewa');
+    const sewaProducts = products.filter((p) => /sewa/i.test(p.slug || '') || /sewa/i.test(p.nama || ''));
+
+    $('#sewaList').innerHTML = sewaProducts.length
+      ? sewaProducts
+          .map(
+            (p) => `
+          <div class="card">
+            <div class="img" style="${p.gambar_url ? `background-image:url('${esc(p.gambar_url)}')` : ''}"></div>
+            <div class="b">
+              <h3>${esc(p.nama)}</h3>
+              <span class="price">${rp(p.harga)} / acara</span>
+              <span class="badge">Estimasi siap &plusmn;${p.estimasi_hari || 1} hari</span>
+              <span class="muted">${esc(p.deskripsi)}</span>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<p class="muted">Belum ada paket sewa yang tersedia.</p>';
+
+    $('#sewaSelect').innerHTML = sewaProducts
+      .map((p) => `<option value="${p.id}">${esc(p.nama)} — ${rp(p.harga)}</option>`)
+      .join('');
+
+    $('#fSewa').onsubmit = (e) => {
+      e.preventDefault();
+      const b = Object.fromEntries(new FormData(e.target));
+      if (!b.product_id) return;
+
+      const info = `Sewa Acara: ${b.jenis_acara} | Mulai: ${b.tanggal_acara} (${b.lama_sewa} hari)${b.catatan ? ' | ' + b.catatan : ''}`;
+      localStorage.setItem('customCatatan', info);
+      addToCart(b.product_id, Math.max(1, Number(b.qty) || 1));
+
+      $('#sewaMsg').innerHTML = '<div class="msg ok">Paket sewa ditambahkan ke keranjang!</div>';
+      $('#btnCart').click();
+    };
+  </script>
+</body>
+</html>

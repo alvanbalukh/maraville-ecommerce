@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Maraville Modiest — Tenun NTT Elegan &amp; Jahit Custom</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <div class="hero">
+      <div class="w">
+        <h1>Tenun NTT yang dijahit untuk dipakai sehari-hari</h1>
+        <p id="tagline">Tenun NTT elegan, desain khas. Pesan jahit custom dengan estimasi jelas, beli kaos &amp; kain tenun, atau sewa untuk acara.</p>
+        <div class="hero-actions">
+          <button class="p" onclick="location.hash='katalog'">Lihat Katalog</button>
+          <a class="btn" style="background:#fff;border-color:#fff" href="sewa.html">Sewa Tenun</a>
+          <a class="btn" style="background:transparent;border-color:#fff;color:#fff" href="custom.html">Jahit Custom</a>
+        </div>
+      </div>
+      <div class="ikat"></div>
+    </div>
+
+    <section id="tentang" style="background:#fff">
+      <div class="w">
+        <h2>Tentang Kami</h2>
+        <div class="cols">
+          <p>Maraville Modiest berdiri di Kupang, menghadirkan tenun NTT yang dibalut dalam potongan modern yang nyaman dipakai sehari-hari maupun acara resmi.</p>
+          <p>Didukung desainer dan penjahit berpengalaman, kami melayani pembelian langsung, jahit custom dengan estimasi jelas, penyewaan busana acara, serta pembuatan seragam sekolah, sanggar, komunitas, dan instansi.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="katalog">
+      <div class="w">
+        <h2>Katalog Produk &amp; Layanan</h2>
+        <div class="tabs" id="tabs"></div>
+        <div class="grid" id="prod"></div>
+      </div>
+    </section>
+
+    <section id="keaslian" style="background:#fff">
+      <div class="w">
+        <h2>Cek Label Keaslian Tenun</h2>
+        <div class="box" style="max-width:520px">
+          <p class="muted">Masukkan kode yang tertera pada label produk tenun Maraville Modiest (contoh: <code>MM-ALR-001</code>).</p>
+          <div class="inline-group">
+            <input id="kodeAsli" placeholder="Contoh: MM-ALR-001">
+            <button class="p" id="btnCekAsli" type="button">Verifikasi</button>
+          </div>
+          <div id="asliRes"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <!-- Dialog Detail & Galeri Foto Produk -->
+  <dialog id="dProd">
+    <div id="prodDetail"></div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

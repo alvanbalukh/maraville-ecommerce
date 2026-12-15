@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Janji Temu Konsultasi — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section>
+      <div class="w">
+        <h2>Janji Temu Konsultasi &amp; Ukur Badan</h2>
+        <div class="cols">
+          <div>
+            <p>Ingin konsultasi desain jahit custom, ukur badan langsung bersama desainer, memilih kain tenun, atau mendiskusikan seragam instansi/acara? Jadwalkan kunjungan Anda ke toko fisik kami.</p>
+            <p class="muted" id="jamBuka"></p>
+          </div>
+          <form class="box" id="fJanji">
+            <label>Nama Lengkap<input name="nama" required></label>
+            <label>Nomor WhatsApp<input name="no_wa" inputmode="tel" required></label>
+            <div class="cols" style="gap:10px">
+              <label>Tanggal<input name="tanggal" type="date" required></label>
+              <label>Jam<input name="jam" type="time" required></label>
+            </div>
+            <label>Keperluan
+              <select name="keperluan">
+                <option value="konsultasi_custom">Konsultasi Jahit Custom</option>
+                <option value="ukur_badan">Pengukuran Badan</option>
+                <option value="pilih_kain">Pilih Kain Tenun</option>
+                <option value="sewa_acara">Paket Sewa Acara</option>
+                <option value="seragam_instansi">Pesanan Seragam Instansi / Sekolah</option>
+              </select>
+            </label>
+            <label>Catatan<textarea name="catatan" rows="2" placeholder="Model yang diinginkan, jumlah orang, dll"></textarea></label>
+            <button class="p" type="submit">Kirim Janji Temu</button>
+            <div id="janjiRes"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, esc, apiFetch } from './js/api.js';
+    import { initLayout } from './js/layout.js';
+
+    const { settings } = await initLayout('janji');
+    if (settings.jam_buka) {
+      $('#jamBuka').textContent = `Jam operasional: ${settings.jam_buka}`;
+    }
+
+    $('#fJanji').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch('/appointments', {
+          method: 'POST',
+          body: Object.fromEntries(new FormData(e.target))
+        });
+        e.target.reset();
+        $('#janjiRes').innerHTML = '<div class="msg ok">Janji temu tercatat! Admin akan mengonfirmasi melalui WhatsApp.</div>';
+      } catch (err) {
+        $('#janjiRes').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
+  </script>
+</body>
+</html>

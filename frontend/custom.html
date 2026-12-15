@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Jahit Custom &amp; Ukuran Tubuh — Maraville Modiest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+
+  <main>
+    <section style="background:#fff">
+      <div class="w">
+        <h2>Jahit Custom &amp; Seragam Instansi</h2>
+        <p class="muted">Konsultasi model dan jahit sesuai ukuran tubuh Anda bersama desainer dan 4 penjahit berpengalaman. Pembayaran DP 50% dengan estimasi waktu pengerjaan yang jelas.</p>
+        <div class="grid" id="customList" style="margin-top:20px"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="w">
+        <h2>Masukkan Ukuran Tubuh &amp; Detail Jahitan</h2>
+        <form class="box" id="fCustom" style="max-width:720px">
+          <div class="cols" style="gap:12px">
+            <label>Pilih Layanan Jahit
+              <select name="product_id" id="customSelect" required></select>
+            </label>
+            <label>Jumlah Jahitan (pcs)<input name="qty" type="number" min="1" value="1" required></label>
+          </div>
+
+          <h3 style="margin:14px 0 8px;font-size:18px">Ukuran Tubuh (dalam cm)</h3>
+          <div class="cols" style="gap:12px">
+            <label>Lingkar Dada (LD)<input name="ld" type="number" placeholder="Contoh: 96" required></label>
+            <label>Lingkar Pinggang (LP)<input name="lp" type="number" placeholder="Contoh: 78" required></label>
+            <label>Lingkar Pinggul<input name="pinggul" type="number" placeholder="Contoh: 100"></label>
+            <label>Lebar Bahu<input name="bahu" type="number" placeholder="Contoh: 40"></label>
+            <label>Panjang Lengan<input name="lengan" type="number" placeholder="Contoh: 56"></label>
+            <label>Panjang Baju / Rok / Celana<input name="panjang" type="number" placeholder="Contoh: 70" required></label>
+          </div>
+
+          <div class="cols" style="gap:12px">
+            <label>Tinggi Badan (cm, opsional)<input name="tinggi" type="number" placeholder="Contoh: 165"></label>
+            <label>Sumber Kain
+              <select name="sumber_kain">
+                <option value="Kain dari Toko Maraville Modiest">Kain dari Toko Maraville Modiest</option>
+                <option value="Bawa Kain Sendiri">Bawa Kain Sendiri</option>
+              </select>
+            </label>
+          </div>
+
+          <label>Catatan Model, Warna, atau Tanggal Acara
+            <textarea name="catatan" rows="3" placeholder="Contoh: Model blazer tenun kerah V, dipakai tanggal 25 bulan depan"></textarea>
+          </label>
+          <button class="p" type="submit">Simpan Ukuran &amp; Masukkan ke Keranjang</button>
+          <div id="customMsg"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script type="module">
+    import { $, rp, esc } from './js/api.js';
+    import { initLayout, addToCart } from './js/layout.js';
+
+    const { products } = await initLayout('custom');
+    const customProducts = products.filter(
+      (p) => /custom|seragam/i.test(p.slug || '') || (/custom|seragam/i.test(p.nama || '') && p.is_custom)
+    );
+
+    $('#customList').innerHTML = customProducts.length
+      ? customProducts
+          .map(
+            (p) => `
+          <div class="card">
+            <div class="img" style="${p.gambar_url ? `background-image:url('${esc(p.gambar_url)}')` : ''}"></div>
+            <div class="b">
+              <h3>${esc(p.nama)}</h3>
+              <span class="price">${rp(p.harga)} (mulai dari)</span>
+              <span class="badge">Estimasi pengerjaan &plusmn;${p.estimasi_hari || 7} hari</span>
+              <span class="muted">${esc(p.deskripsi)}</span>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<p class="muted">Belum ada layanan jahit custom yang tersedia.</p>';
+
+    $('#customSelect').innerHTML = customProducts
+      .map((p) => `<option value="${p.id}">${esc(p.nama)} — ${rp(p.harga)}</option>`)
+      .join('');
+
+    $('#fCustom').onsubmit = (e) => {
+      e.preventDefault();
+      const b = Object.fromEntries(new FormData(e.target));
+      if (!b.product_id) return;
+
+      const ukuranParts = [
+        `LD: ${b.ld}cm`,
+        `LP: ${b.lp}cm`,
+        b.pinggul ? `Pinggul: ${b.pinggul}cm` : '',
+        b.bahu ? `Bahu: ${b.bahu}cm` : '',
+        b.lengan ? `Lengan: ${b.lengan}cm` : '',
+        `Panjang: ${b.panjang}cm`,
+        b.tinggi ? `TB: ${b.tinggi}cm` : ''
+      ].filter(Boolean);
+
+      localStorage.setItem('customUkuran', ukuranParts.join(', '));
+      localStorage.setItem('customCatatan', `${b.sumber_kain}${b.catatan ? ' | ' + b.catatan : ''}`);
+
+      addToCart(b.product_id, Math.max(1, Number(b.qty) || 1));
+      $('#customMsg').innerHTML = '<div class="msg ok">Ukuran tubuh disimpan &amp; layanan ditambahkan ke keranjang!</div>';
+      $('#btnCart').click();
+    };
+  </script>
+</body>
+</html>
