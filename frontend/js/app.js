@@ -3,12 +3,23 @@ import { initLayout, addToCart } from './layout.js';
 
 let P = [];
 let activeKategori = '';
+let wishlist = JSON.parse(localStorage.wishlist || '[]');
+
+function toggleWishlist(id) {
+  const numId = Number(id);
+  if (wishlist.includes(numId)) wishlist = wishlist.filter((x) => x !== numId);
+  else wishlist.push(numId);
+  localStorage.wishlist = JSON.stringify(wishlist);
+}
 
 function parseVariants(p) {
   if (p.varian && String(p.varian).trim()) {
     return String(p.varian).split(',').map((s) => s.trim()).filter(Boolean);
   }
-  return [];
+  const slug = String(p.slug || '').toLowerCase();
+  const nama = String(p.nama || '').toLowerCase();
+  const excluded = /kain|sewa|aksesoris|custom|seragam/.test(slug) || /kain|sewa|aksesoris|custom|seragam/.test(nama);
+  return excluded ? [] : ['S', 'M', 'L', 'XL'];
 }
 
 function getProductImages(p) {
@@ -122,6 +133,7 @@ function drawProd(list) {
       <div class="card" data-pid="${p.id}" data-idx="0">
         <div class="img-wrap">
           <div class="img" data-open="${p.id}" style="${imgs.length ? `background-image:url('${esc(imgs[0])}')` : ''}" title="Klik untuk melihat detail &amp; galeri foto"></div>
+          <button type="button" class="fav-btn ${wishlist.includes(p.id) ? 'on' : ''}" data-fav="${p.id}" aria-label="Simpan ke favorit">${wishlist.includes(p.id) ? '♥' : '♡'}</button>
           ${
             imgs.length > 1
               ? `<button type="button" class="img-nav prev" data-slide="-1" aria-label="Foto sebelumnya">&lsaquo;</button>
@@ -179,7 +191,8 @@ function applyFilters() {
   const [minH, maxH] = hargaRange ? hargaRange.split('-').map(Number) : [0, Infinity];
 
   const filtered = P.filter((p) => {
-    if (activeKategori && p.slug !== activeKategori) return false;
+    if (activeKategori === '__fav__' && !wishlist.includes(p.id)) return false;
+    else if (activeKategori && activeKategori !== '__fav__' && p.slug !== activeKategori) return false;
     if (daerah && p.asal_daerah !== daerah) return false;
     if (p.harga < minH || p.harga > maxH) return false;
     if (q) {
@@ -204,10 +217,40 @@ async function init() {
         daerahList.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
     }
 
-    const c = await apiFetch('/categories');
+    const [c, promos] = await Promise.all([apiFetch('/categories'), apiFetch('/promos').catch(() => [])]);
+    if (promos.length && $('#promoBanner')) {
+      const pr = promos[0];
+      const discText = pr.tipe_diskon === 'persen' ? `${pr.nilai_diskon}%` : rp(pr.nilai_diskon);
+      $('#promoBanner').hidden = false;
+      $('#promoBanner').innerHTML = `
+        <div>
+          <span class="badge">PROMO &amp; BUNDLING</span>
+          <h3 style="margin:6px 0 4px">${esc(pr.nama)} (Diskon ${discText})</h3>
+          <span style="font-size:14px;color:#D6DBEA">Gunakan kode <b>${esc(pr.kode)}</b> saat checkout (min. belanja ${rp(pr.min_belanja)}).</span>
+        </div>
+        <div id="promoTimer" style="font-weight:700;font-size:15px"></div>`;
+      if (pr.berlaku_sampai) {
+        const end = new Date(String(pr.berlaku_sampai).slice(0, 10) + 'T23:59:59').getTime();
+        const tick = () => {
+          const diff = end - Date.now();
+          if (diff <= 0) {
+            $('#promoTimer').textContent = 'Promo berakhir';
+            return;
+          }
+          const d = Math.floor(diff / 86400000);
+          const h = Math.floor((diff % 86400000) / 3600000);
+          const m = Math.floor((diff % 3600000) / 60000);
+          $('#promoTimer').textContent = `Berakhir dalam ${d}h ${h}j ${m}m`;
+        };
+        tick();
+        setInterval(tick, 60000);
+      }
+    }
+
     $('#tabs').innerHTML =
       `<button class="on" data-k="">Semua</button>` +
-      c.map((x) => `<button data-k="${x.slug}">${esc(x.nama)}</button>`).join('');
+      c.map((x) => `<button data-k="${x.slug}">${esc(x.nama)}</button>`).join('') +
+      `<button data-k="__fav__">♥ Favorit (${wishlist.length})</button>`;
     applyFilters();
 
     $('#qSearch')?.addEventListener('input', applyFilters);
@@ -238,6 +281,12 @@ document.addEventListener('click', (e) => {
   if (t.dataset.open) {
     const card = t.closest('.card');
     openProductModal(t.dataset.open, Number(card?.dataset.idx || 0));
+  }
+  if (t.dataset.fav) {
+    toggleWishlist(t.dataset.fav);
+    const favBtn = $('#tabs button[data-k="__fav__"]');
+    if (favBtn) favBtn.textContent = `♥ Favorit (${wishlist.length})`;
+    applyFilters();
   }
   if (t.classList.contains('add')) {
     let varian = '';

@@ -25,6 +25,7 @@
           <label>Pilih Paket / Busana Sewa
             <select name="product_id" id="sewaSelect" required></select>
           </label>
+          <div id="bookedInfo" class="muted" style="margin-bottom:10px"></div>
           <div class="cols" style="gap:12px">
             <label>Tanggal Acara / Mulai Sewa<input name="tanggal_acara" type="date" required></label>
             <label>Lama Sewa (Hari)<input name="lama_sewa" type="number" min="1" value="1" required></label>
@@ -54,11 +55,12 @@
   <footer></footer>
 
   <script type="module">
-    import { $, rp, esc } from './js/api.js';
+    import { $, rp, esc, apiFetch } from './js/api.js';
     import { initLayout, addToCart } from './js/layout.js';
 
     const { products } = await initLayout('sewa');
     const sewaProducts = products.filter((p) => /sewa/i.test(p.slug || '') || /sewa/i.test(p.nama || ''));
+    let bookedRanges = [];
 
     $('#sewaList').innerHTML = sewaProducts.length
       ? sewaProducts
@@ -81,13 +83,39 @@
       .map((p) => `<option value="${p.id}">${esc(p.nama)} — ${rp(p.harga)}</option>`)
       .join('');
 
+    async function loadBookedDates() {
+      const pid = $('#sewaSelect').value;
+      if (!pid) return;
+      bookedRanges = await apiFetch(`/orders/sewa-booked?product_id=${pid}`).catch(() => []);
+      $('#bookedInfo').innerHTML = bookedRanges.length
+        ? `<b>Tanggal sudah terpesan:</b> ${bookedRanges.map((r) => `${String(r.sewa_mulai).slice(0, 10)} s/d ${String(r.sewa_selesai).slice(0, 10)}`).join(', ')}`
+        : 'Semua tanggal mendatang masih tersedia.';
+    }
+    $('#sewaSelect').onchange = loadBookedDates;
+    loadBookedDates();
+
     $('#fSewa').onsubmit = (e) => {
       e.preventDefault();
       const b = Object.fromEntries(new FormData(e.target));
       if (!b.product_id) return;
 
-      const info = `Sewa Acara: ${b.jenis_acara} | Mulai: ${b.tanggal_acara} (${b.lama_sewa} hari)${b.catatan ? ' | ' + b.catatan : ''}`;
+      const mulai = b.tanggal_acara;
+      const dEnd = new Date(mulai);
+      dEnd.setDate(dEnd.getDate() + Math.max(0, (Number(b.lama_sewa) || 1) - 1));
+      const selesai = dEnd.toISOString().slice(0, 10);
+
+      const conflict = bookedRanges.find(
+        (r) => String(r.sewa_mulai).slice(0, 10) <= selesai && String(r.sewa_selesai).slice(0, 10) >= mulai
+      );
+      if (conflict) {
+        $('#sewaMsg').innerHTML = `<div class="msg err">Tanggal ${mulai} s/d ${selesai} bentrok dengan jadwal sewa yang sudah ada (${String(conflict.sewa_mulai).slice(0, 10)} s/d ${String(conflict.sewa_selesai).slice(0, 10)}).</div>`;
+        return;
+      }
+
+      const info = `Sewa Acara: ${b.jenis_acara} | ${mulai} s/d ${selesai} (${b.lama_sewa} hari)${b.catatan ? ' | ' + b.catatan : ''}`;
       localStorage.setItem('customCatatan', info);
+      localStorage.setItem('sewaMulai', mulai);
+      localStorage.setItem('sewaSelesai', selesai);
       addToCart(b.product_id, Math.max(1, Number(b.qty) || 1));
 
       $('#sewaMsg').innerHTML = '<div class="msg ok">Paket sewa ditambahkan ke keranjang!</div>';

@@ -139,7 +139,7 @@ async function show(k) {
       v.innerHTML =
         `<h2>Pesanan</h2>` +
         tbl(
-          ['Kode', 'Penerima', 'WA', 'Segmen', 'Tipe', 'Metode', 'Ref', 'Bayar', 'Total', 'DP', 'Status', 'Ekspedisi & Resi'],
+          ['Kode', 'Penerima', 'WA', 'Segmen', 'Tipe', 'Item', 'Metode', 'Ref', 'Bayar', 'Total', 'DP', 'Status', 'Ekspedisi & Resi'],
           data.map(
             (o) => `
             <td><b>${o.kode}</b></td>
@@ -147,6 +147,7 @@ async function show(k) {
             <td>${esc(o.no_wa)}</td>
             <td>${esc(o.segmen)}</td>
             <td>${o.tipe}</td>
+            <td><button class="btn" data-items="${o.kode}">Detail Item</button></td>
             <td>${o.metode_bayar}</td>
             <td>${esc(o.no_referensi)}${o.bukti_bayar ? ` <a href="${esc(o.bukti_bayar)}" target="_blank" rel="noopener">Lihat Bukti</a>` : ''}</td>
             <td><select data-b="${o.kode}">${['belum', 'menunggu_verifikasi', 'lunas'].map((s) => `<option ${s === o.status_bayar ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
@@ -254,6 +255,7 @@ async function show(k) {
 }
 
 function openForm(row) {
+  $('#df button[type="submit"]').hidden = false;
   const f = M[cur].f;
   $('#dt').textContent = (row ? 'Ubah ' : 'Tambah ') + M[cur].t;
   edit = row;
@@ -286,6 +288,24 @@ document.addEventListener('click', async (e) => {
     try {
       await api(`${cur}/${d.x}`, 'DELETE');
       show(cur);
+    } catch (err) {
+      $('#msg').textContent = err.message;
+    }
+  }
+  if (d.items) {
+    try {
+      const res = await api(`orders/${d.items}/items`);
+      const list = res.items
+        .map((it) => `<li><b>${esc(it.nama)}</b>${it.varian ? ` (${esc(it.varian)})` : ''} — ${it.qty} x ${rp(it.harga_satuan)}</li>`)
+        .join('');
+      $('#dt').textContent = `Detail Pesanan ${res.kode}`;
+      $('#ff').innerHTML = `
+        <ul style="padding-left:18px;margin:0 0 12px">${list || '<li>Tidak ada item.</li>'}</ul>
+        ${res.ukuran ? `<p><b>Ukuran:</b> ${esc(res.ukuran)}</p>` : ''}
+        ${res.catatan ? `<p><b>Catatan:</b> ${esc(res.catatan)}</p>` : ''}
+        ${res.sewa_mulai ? `<p><b>Jadwal Sewa:</b> ${String(res.sewa_mulai).slice(0, 10)} s/d ${String(res.sewa_selesai).slice(0, 10)}</p>` : ''}`;
+      $('#df button[type="submit"]').hidden = true;
+      $('#dg').showModal();
     } catch (err) {
       $('#msg').textContent = err.message;
     }

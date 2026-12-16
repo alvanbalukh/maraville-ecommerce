@@ -1,7 +1,27 @@
 const express = require('express');
-const { queryOne, transaction, getSettings } = require('../config/db');
+const { query, queryOne, transaction, getSettings, hitungOngkir } = require('../config/db');
 
 const router = express.Router();
+
+// Cek tanggal yang sudah dibooking untuk produk sewa
+router.get('/sewa-booked', async (req, res, next) => {
+  try {
+    const pid = Number(req.query.product_id || 0);
+    if (!pid) return res.json([]);
+    const rows = await query(
+      `SELECT DISTINCT o.sewa_mulai, o.sewa_selesai
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.tipe = 'sewa' AND o.status != 'batal'
+         AND oi.product_id = ? AND o.sewa_mulai IS NOT NULL AND o.sewa_selesai >= CURDATE()
+       ORDER BY o.sewa_mulai ASC`,
+      [pid]
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post('/', async (req, res) => {
   const b = req.body || {};
@@ -75,11 +95,7 @@ router.post('/', async (req, res) => {
         await conn.execute('UPDATE vouchers SET terpakai = terpakai + 1 WHERE id = ?', [v.id]);
       }
 
-      const ongkir = b.ambil
-        ? 0
-        : isKupang
-          ? Number(S.ongkir_kupang || 15000)
-          : Number(S.ongkir_luar || 60000);
+      const ongkir = b.ambil ? 0 : hitungOngkir(b.kota, S).ongkir;
 
       const total = Math.max(0, sub - diskon) + ongkir + Number(m.biaya || 0);
       const kode = 'MM' + Date.now().toString(36).toUpperCase();
@@ -100,10 +116,38 @@ router.post('/', async (req, res) => {
       const validSegmen = ['umum', 'komunitas', 'instansi', 'luar_ntt'];
       const segmen = validSegmen.includes(b.segmen) ? b.segmen : isKupang ? 'umum' : 'luar_ntt';
 
+      // Validasi tanggal sewa agar tidak bentrok dengan penyewa lain
+      const sewaMulai = b.sewa_mulai || null;
+      const sewaSelesai = b.sewa_selesai || null;
+      if (tipe === 'sewa' && sewaMulai && sewaSelesai) {
+        if (sewaSelesai < sewaMulai) {
+          throw new Error('Tanggal selesai sewa tidak boleh sebelum tanggal mulai.');
+        }
+        for (const { p } of rows) {
+          if (/sewa/i.test(p.slug)) {
+            const [conflicts] = await conn.execute(
+              `SELECT o.kode, o.sewa_mulai, o.sewa_selesai
+               FROM orders o
+               JOIN order_items oi ON oi.order_id = o.id
+               WHERE o.tipe = 'sewa' AND o.status != 'batal'
+                 AND oi.product_id = ?
+                 AND o.sewa_mulai IS NOT NULL AND o.sewa_selesai IS NOT NULL
+                 AND o.sewa_mulai <= ? AND o.sewa_selesai >= ?`,
+              [p.id, sewaSelesai, sewaMulai]
+            );
+            if (conflicts.length) {
+              throw new Error(
+                `Maaf, ${p.nama} sudah dipesan pada tanggal tersebut (${conflicts[0].sewa_mulai.toISOString().slice(0, 10)} s/d ${conflicts[0].sewa_selesai.toISOString().slice(0, 10)}).`
+              );
+            }
+          }
+        }
+      }
+
       const [orderRes] = await conn.execute(
         `INSERT INTO orders
-          (kode, user_id, nama_penerima, no_wa, alamat, kota, segmen, tipe, metode_bayar, biaya_bayar, voucher_kode, diskon, ukuran, catatan, estimasi_selesai, subtotal, ongkir, total, dp)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (kode, user_id, nama_penerima, no_wa, alamat, kota, segmen, tipe, metode_bayar, biaya_bayar, voucher_kode, diskon, ukuran, catatan, estimasi_selesai, sewa_mulai, sewa_selesai, subtotal, ongkir, total, dp)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           kode,
           req.uid || null,
@@ -120,6 +164,8 @@ router.post('/', async (req, res) => {
           (b.ukuran || '').trim(),
           (b.catatan || '').trim(),
           estimasiSelesai,
+          sewaMulai,
+          sewaSelesai,
           sub,
           ongkir,
           total,

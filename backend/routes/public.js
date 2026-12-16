@@ -1,5 +1,5 @@
 const express = require('express');
-const { query, queryOne, getSettings, attachProductImages } = require('../config/db');
+const { query, queryOne, getSettings, attachProductImages, hitungOngkir } = require('../config/db');
 
 const router = express.Router();
 
@@ -110,6 +110,33 @@ router.get('/payment-methods', cachePublic, async (_req, res, next) => {
   try {
     const rows = await query(
       'SELECT kode, nama, kelompok, biaya FROM payment_methods WHERE is_active = 1 ORDER BY urutan ASC, id ASC'
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Kalkulator / Estimasi Ongkir Otomatis
+router.get('/ongkir', async (req, res, next) => {
+  try {
+    const s = await getSettings();
+    const { ongkir, zona } = hitungOngkir(req.query.kota, s);
+    res.json({ kota: req.query.kota || '', ongkir, zona });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Daftar Promo & Bundling Aktif
+router.get('/promos', cachePublic, async (_req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT kode, nama, tipe_diskon, nilai_diskon, min_belanja, berlaku_sampai
+       FROM vouchers
+       WHERE is_active = 1 AND terpakai < kuota
+         AND (berlaku_sampai IS NULL OR berlaku_sampai >= CURDATE())
+       ORDER BY id DESC`
     );
     res.json(rows);
   } catch (err) {

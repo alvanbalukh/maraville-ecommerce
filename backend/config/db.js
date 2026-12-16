@@ -73,6 +73,21 @@ async function attachProductImages(products) {
   });
 }
 
+function hitungOngkir(kota, settings = {}) {
+  const k = String(kota || '').trim().toLowerCase();
+  if (!k || /kupang/.test(k)) return { ongkir: Number(settings.ongkir_kupang || 15000), zona: 'Kupang' };
+  if (/soe|kefamenanu|atambua|ende|maumere|flores|alor|sabu|rote|sumba|waingapu|labuan bajo|manggarai|lembata|larantuka|ntt/.test(k)) {
+    return { ongkir: 30000, zona: 'Dalam NTT (Antarpulau)' };
+  }
+  if (/makassar|denpasar|bali|mataram|lombok|surabaya|malang|sidoarjo/.test(k)) {
+    return { ongkir: 45000, zona: 'Indonesia Tengah / Jawa Timur' };
+  }
+  if (/jakarta|bogor|depok|tangerang|bekasi|bandung|semarang|yogyakarta|jogja|solo/.test(k)) {
+    return { ongkir: 55000, zona: 'Jabodetabek & Jawa' };
+  }
+  return { ongkir: Number(settings.ongkir_luar || 60000), zona: 'Luar NTT / Nasional' };
+}
+
 module.exports = {
   pool,
   query,
@@ -80,5 +95,6 @@ module.exports = {
   transaction,
   getSettings,
   parseImageList,
-  attachProductImages
+  attachProductImages,
+  hitungOngkir
 };

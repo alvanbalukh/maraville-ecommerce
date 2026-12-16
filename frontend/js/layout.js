@@ -154,9 +154,10 @@ export async function initLayout(activePage = '') {
           </select>
         </label>
         <label style="display:flex;align-items:center;gap:8px;font-weight:400">
-          <input type="checkbox" name="ambil" style="width:auto;margin:0"> Ambil di toko (tanpa ongkir)
+          <input type="checkbox" name="ambil" id="chkAmbil" style="width:auto;margin:0"> Ambil di toko (tanpa ongkir)
         </label>
-        <label>Kota Tujuan<input name="kota" placeholder="Kupang / Jakarta / Surabaya"></label>
+        <label>Kota Tujuan<input name="kota" id="cartKota" placeholder="Kupang / Jakarta / Surabaya"></label>
+        <div id="ongkirInfo" class="muted" style="margin:-4px 0 8px"></div>
         <label>Alamat Lengkap<textarea name="alamat" rows="2"></textarea></label>
         <label>Ukuran Badan (opsional, otomatis terisi jika dari menu Jahit Custom)<input name="ukuran" id="cartUkuran" placeholder="LD, LP, panjang, atau daftar ukuran"></label>
         <label>Catatan Model, Warna, atau Tanggal Acara<textarea name="catatan" id="cartCatatan" rows="2"></textarea></label>
@@ -242,6 +243,26 @@ export async function initLayout(activePage = '') {
 
   $('#pm').onchange = notePM;
 
+  const updateOngkirPreview = async () => {
+    const ambil = $('#chkAmbil')?.checked;
+    const kota = $('#cartKota')?.value.trim() || '';
+    const infoEl = $('#ongkirInfo');
+    if (!infoEl) return;
+    if (ambil) {
+      infoEl.textContent = 'Ongkir: Rp0 (Ambil di toko)';
+      return;
+    }
+    try {
+      const d = await apiFetch(`/ongkir?kota=${encodeURIComponent(kota)}`);
+      infoEl.textContent = `Estimasi ongkir (${d.zona}): ${rp(d.ongkir)}`;
+    } catch {
+      infoEl.textContent = '';
+    }
+  };
+  $('#chkAmbil')?.addEventListener('change', updateOngkirPreview);
+  $('#cartKota')?.addEventListener('change', updateOngkirPreview);
+  $('#cartKota')?.addEventListener('blur', updateOngkirPreview);
+
   $('#btnVoucher').onclick = async () => {
     const kode = $('#vCode').value.trim();
     const sub = getSubtotal();
@@ -262,6 +283,8 @@ export async function initLayout(activePage = '') {
     const b = Object.fromEntries(new FormData(e.target));
     b.ambil = !!b.ambil;
     b.voucher_kode = activeVoucher ? activeVoucher.kode : '';
+    b.sewa_mulai = localStorage.getItem('sewaMulai') || null;
+    b.sewa_selesai = localStorage.getItem('sewaSelesai') || null;
     b.items = Object.entries(cart).map(([k, qty]) => {
       const { productId, varian } = parseCartKey(k);
       return { product_id: +productId, qty, varian };
@@ -273,6 +296,8 @@ export async function initLayout(activePage = '') {
       activeVoucher = null;
       localStorage.removeItem('customUkuran');
       localStorage.removeItem('customCatatan');
+      localStorage.removeItem('sewaMulai');
+      localStorage.removeItem('sewaSelesai');
       $('#vCode').value = '';
       $('#vInfo').textContent = '';
       saveCart();

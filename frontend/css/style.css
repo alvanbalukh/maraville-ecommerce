@@ -179,6 +179,46 @@ label {
   color: #fff;
 }
 
+.promo-banner {
+  background: linear-gradient(135deg, var(--indigo), #2B3F70);
+  color: #fff;
+  padding: 16px 20px;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.promo-banner .badge {
+  background: var(--ochre);
+  color: #161A22;
+  font-weight: 700;
+}
+
+.fav-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 0;
+  border-radius: 99px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 32px;
+  text-align: center;
+  color: #888;
+  cursor: pointer;
+}
+
+.fav-btn.on {
+  color: var(--madder);
+}
+
 .filter-bar {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;
@@ -192,7 +232,47 @@ label {
 }
 
 @media (max-width: 700px) {
-  .filter-bar {
+  .promo-banner {
+  background: linear-gradient(135deg, var(--indigo), #2B3F70);
+  color: #fff;
+  padding: 16px 20px;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.promo-banner .badge {
+  background: var(--ochre);
+  color: #161A22;
+  font-weight: 700;
+}
+
+.fav-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 0;
+  border-radius: 99px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 32px;
+  text-align: center;
+  color: #888;
+  cursor: pointer;
+}
+
+.fav-btn.on {
+  color: var(--madder);
+}
+
+.filter-bar {
     grid-template-columns: 1fr;
   }
 }

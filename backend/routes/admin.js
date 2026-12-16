@@ -35,6 +35,25 @@ router.get('/orders', async (_req, res, next) => {
   }
 });
 
+router.get('/orders/:kode/items', async (req, res, next) => {
+  try {
+    const o = await queryOne('SELECT id, kode, ukuran, catatan, sewa_mulai, sewa_selesai FROM orders WHERE kode = ?', [
+      req.params.kode
+    ]);
+    if (!o) return res.status(404).json({ error: 'Pesanan tidak ada.' });
+    const items = await query(
+      `SELECT oi.qty, oi.varian, oi.harga_satuan, p.nama
+       FROM order_items oi
+       JOIN products p ON p.id = oi.product_id
+       WHERE oi.order_id = ?`,
+      [o.id]
+    );
+    res.json({ ...o, items });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.put('/orders/:kode/status', async (req, res, next) => {
   try {
     const o = await queryOne('SELECT * FROM orders WHERE kode = ?', [req.params.kode]);
@@ -43,6 +62,23 @@ router.put('/orders/:kode/status', async (req, res, next) => {
     const s = await getSettings();
     await transaction(async (conn) => {
       await conn.execute('UPDATE orders SET status = ? WHERE id = ?', [req.body.status, o.id]);
+
+      // Kembalikan stok otomatis jika pesanan dibatalkan
+      if (req.body.status === 'batal' && o.status !== 'batal') {
+        const [items] = await conn.execute(
+          `SELECT oi.product_id, oi.qty, p.is_custom
+           FROM order_items oi
+           JOIN products p ON p.id = oi.product_id
+           WHERE oi.order_id = ?`,
+          [o.id]
+        );
+        for (const it of items) {
+          if (!it.is_custom) {
+            await conn.execute('UPDATE products SET stok = stok + ? WHERE id = ?', [it.qty, it.product_id]);
+          }
+        }
+      }
+
       if (req.body.status === 'selesai' && o.status !== 'selesai' && o.user_id) {
         const poin = Math.floor(o.total / Number(s.poin_per_rupiah || 10000));
         if (poin > 0) {
