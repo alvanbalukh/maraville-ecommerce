@@ -85,11 +85,13 @@ router.post('/', async (req, res) => {
       const kode = 'MM' + Date.now().toString(36).toUpperCase();
 
       let tipe = 'beli';
-      if (rows.some((x) => /seragam/i.test(x.p.slug))) tipe = 'seragam';
-      else if (rows.some((x) => /sewa/i.test(x.p.slug))) tipe = 'sewa';
-      else if (isCustom) tipe = 'custom';
+      if (rows.some((x) => /sewa/i.test(x.p.slug))) tipe = 'sewa';
+      else if (rows.some((x) => /custom/i.test(x.p.slug))) tipe = 'custom';
+      else if (rows.some((x) => /seragam/i.test(x.p.slug))) tipe = 'seragam';
 
-      const dp = tipe === 'sewa' || tipe === 'custom' ? Math.round(total * 0.5) : 0;
+      // DP 50% hanya berlaku untuk kategori sewa dan jahit custom
+      const hasDpCategory = rows.some((x) => /sewa|custom/i.test(x.p.slug));
+      const dp = hasDpCategory ? Math.round(total * 0.5) : 0;
 
       const estDate = new Date();
       estDate.setDate(estDate.getDate() + maxEstimasi);
