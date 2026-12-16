@@ -22,8 +22,14 @@ export function getCart() {
   return cart;
 }
 
-export function addToCart(productId, qty = 1) {
-  cart[productId] = (cart[productId] || 0) + qty;
+export function parseCartKey(key) {
+  const [productId, ...rest] = String(key).split('::');
+  return { productId, varian: rest.join('::') };
+}
+
+export function addToCart(productId, qty = 1, varian = '') {
+  const key = varian ? `${productId}::${varian}` : String(productId);
+  cart[key] = (cart[key] || 0) + qty;
   saveCart();
 }
 
@@ -34,28 +40,29 @@ export function saveCart() {
 
 function getSubtotal() {
   return Object.keys(cart)
-    .filter((id) => productsCache.find((p) => p.id == id))
-    .reduce((sum, id) => sum + productsCache.find((x) => x.id == id).harga * cart[id], 0);
+    .filter((k) => productsCache.find((p) => p.id == parseCartKey(k).productId))
+    .reduce((sum, k) => sum + productsCache.find((x) => x.id == parseCartKey(k).productId).harga * cart[k], 0);
 }
 
 export function renderCart() {
   const cc = $('#cc');
   const itemsEl = $('#items');
   if (!cc) return;
-  const ids = Object.keys(cart).filter((i) => productsCache.find((p) => p.id == i));
-  cc.textContent = ids.reduce((a, i) => a + cart[i], 0);
+  const keys = Object.keys(cart).filter((k) => productsCache.find((p) => p.id == parseCartKey(k).productId));
+  cc.textContent = keys.reduce((a, k) => a + cart[k], 0);
   if (!itemsEl) return;
 
   const sub = getSubtotal();
-  itemsEl.innerHTML = ids.length
-    ? ids
-        .map((i) => {
-          const p = productsCache.find((x) => x.id == i);
+  itemsEl.innerHTML = keys.length
+    ? keys
+        .map((k) => {
+          const { productId, varian } = parseCartKey(k);
+          const p = productsCache.find((x) => x.id == productId);
           return `<div class="row">
-            <span>${esc(p.nama)}<br><span class="muted">${rp(p.harga)} x ${cart[i]}</span></span>
+            <span>${esc(p.nama)}${varian ? ` <span class="badge">${esc(varian)}</span>` : ''}<br><span class="muted">${rp(p.harga)} x ${cart[k]}</span></span>
             <span>
-              <button type="button" data-m="${i}" aria-label="Kurangi">-</button>
-              <button type="button" data-pl="${i}" aria-label="Tambah">+</button>
+              <button type="button" data-m="${esc(k)}" aria-label="Kurangi">-</button>
+              <button type="button" data-pl="${esc(k)}" aria-label="Tambah">+</button>
             </span>
           </div>`;
         })
@@ -155,7 +162,7 @@ export async function initLayout(activePage = '') {
         <label>Catatan Model, Warna, atau Tanggal Acara<textarea name="catatan" id="cartCatatan" rows="2"></textarea></label>
         <label>Metode Pembayaran<select name="metode_bayar" id="pm" required></select></label>
         <p class="muted" id="pmn"></p>
-        <p class="muted">Pesanan jahit custom, sewa acara, dan seragam instansi membayar uang muka (DP) 50%. Estimasi selesai dihitung otomatis.</p>
+        <p class="muted">Pesanan jahit custom dan sewa acara membayar uang muka (DP) 50%. Estimasi selesai dihitung otomatis.</p>
         <button class="p" type="submit">Buat Pesanan</button>
         <button type="button" id="btnCloseCart">Tutup</button>
         <div id="ores"></div>
@@ -255,7 +262,10 @@ export async function initLayout(activePage = '') {
     const b = Object.fromEntries(new FormData(e.target));
     b.ambil = !!b.ambil;
     b.voucher_kode = activeVoucher ? activeVoucher.kode : '';
-    b.items = Object.entries(cart).map(([id, qty]) => ({ product_id: +id, qty }));
+    b.items = Object.entries(cart).map(([k, qty]) => {
+      const { productId, varian } = parseCartKey(k);
+      return { product_id: +productId, qty, varian };
+    });
 
     try {
       const d = await apiFetch('/orders', { method: 'POST', body: b });
@@ -272,6 +282,7 @@ export async function initLayout(activePage = '') {
       const pay = d.bayar
         ? `<p><b>Bayar sekarang: ${rp(d.bayar)}</b><br>${esc(d.metode)}<br>${esc(d.instruksi)}</p>
            <label>ID transaksi / 4 digit rekening pengirim<input id="ref"></label>
+           <label>Upload Foto Bukti Transfer (opsional)<input type="file" id="buktiFile" accept="image/*"></label>
            <button class="btn p" type="button" id="kf">Saya sudah bayar</button> <span id="kfm"></span>`
         : `<p>${esc(d.metode)}: bayar ${rp(d.total)} ${d.kelompok === 'cod' ? 'saat barang diterima' : 'saat datang ke toko'}.</p>`;
 
@@ -285,11 +296,36 @@ export async function initLayout(activePage = '') {
 
       const kf = $('#kf');
       if (kf) {
+        const readCompressedImage = (file) =>
+          new Promise((resolve) => {
+            if (!file) return resolve(null);
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => {
+                const maxW = 900;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', 0.75));
+              };
+              img.onerror = () => resolve(null);
+              img.src = reader.result;
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          });
+
         kf.onclick = async () => {
           try {
+            $('#kfm').textContent = 'Mengirim...';
+            const file = $('#buktiFile')?.files?.[0];
+            const bukti_bayar = await readCompressedImage(file);
             await apiFetch(`/orders/${d.kode}/konfirmasi`, {
               method: 'POST',
-              body: { wa, no_referensi: $('#ref').value }
+              body: { wa, no_referensi: $('#ref').value, bukti_bayar }
             });
             $('#kfm').textContent = 'Terkirim. Toko akan memverifikasi pembayaran.';
           } catch (err) {

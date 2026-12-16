@@ -7,7 +7,8 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_NAME || 'maravel_modis',
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: 5,
+  connectTimeout: 5000,
   namedPlaceholders: false
 });
 

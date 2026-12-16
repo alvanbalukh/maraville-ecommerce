@@ -34,7 +34,7 @@ router.post('/', async (req, res) => {
           maxEstimasi = p.estimasi_hari;
         }
         sub += p.harga * qty;
-        rows.push({ p, qty });
+        rows.push({ p, qty, varian: (item.varian || '').trim() });
       }
 
       const [mRows] = await conn.execute(
@@ -89,7 +89,7 @@ router.post('/', async (req, res) => {
       else if (rows.some((x) => /sewa/i.test(x.p.slug))) tipe = 'sewa';
       else if (isCustom) tipe = 'custom';
 
-      const dp = tipe !== 'beli' ? Math.round(total * 0.5) : 0;
+      const dp = tipe === 'sewa' || tipe === 'custom' ? Math.round(total * 0.5) : 0;
 
       const estDate = new Date();
       estDate.setDate(estDate.getDate() + maxEstimasi);
@@ -125,10 +125,10 @@ router.post('/', async (req, res) => {
         ]
       );
 
-      for (const { p, qty } of rows) {
+      for (const { p, qty, varian } of rows) {
         await conn.execute(
-          'INSERT INTO order_items (order_id, product_id, qty, harga_satuan) VALUES (?, ?, ?, ?)',
-          [orderRes.insertId, p.id, qty, p.harga]
+          'INSERT INTO order_items (order_id, product_id, qty, varian, harga_satuan) VALUES (?, ?, ?, ?, ?)',
+          [orderRes.insertId, p.id, qty, varian || null, p.harga]
         );
         if (!p.is_custom) {
           await conn.execute('UPDATE products SET stok = stok - ? WHERE id = ?', [qty, p.id]);
@@ -169,6 +169,10 @@ router.get('/:kode', async (req, res, next) => {
         .status(404)
         .json({ error: 'Pesanan tidak ditemukan. Cek kode dan 4 digit terakhir nomor WhatsApp.' });
     }
+    if (o.tipe !== 'beli') {
+      o.ekspedisi = null;
+      o.no_resi = null;
+    }
     delete o.no_wa;
     res.json(o);
   } catch (err) {
@@ -184,8 +188,12 @@ router.post('/:kode/konfirmasi', async (req, res, next) => {
     }
     if (o.status_bayar === 'lunas') return res.json({ ok: true });
     await require('../config/db').pool.execute(
-      "UPDATE orders SET status_bayar = 'menunggu_verifikasi', no_referensi = ? WHERE id = ?",
-      [String(req.body.no_referensi || '').slice(0, 80), o.id]
+      "UPDATE orders SET status_bayar = 'menunggu_verifikasi', no_referensi = ?, bukti_bayar = COALESCE(?, bukti_bayar) WHERE id = ?",
+      [
+        String(req.body.no_referensi || '').slice(0, 80),
+        req.body.bukti_bayar ? String(req.body.bukti_bayar) : null,
+        o.id
+      ]
     );
     res.json({ ok: true });
   } catch (err) {

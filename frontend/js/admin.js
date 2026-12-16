@@ -41,6 +41,7 @@ const M = {
       ['category_id', 'ID Kategori', 'number'],
       ['harga', 'Harga (Rp)', 'number'],
       ['stok', 'Stok', 'number'],
+      ['varian', 'Varian Ukuran/Warna (pisahkan koma, misal: S, M, L, XL)'],
       ['estimasi_hari', 'Estimasi Pengerjaan (hari)', 'number'],
       ['asal_daerah', 'Asal Daerah'],
       ['nama_penenun', 'Nama Penenun'],
@@ -147,7 +148,7 @@ async function show(k) {
             <td>${esc(o.segmen)}</td>
             <td>${o.tipe}</td>
             <td>${o.metode_bayar}</td>
-            <td>${esc(o.no_referensi)}</td>
+            <td>${esc(o.no_referensi)}${o.bukti_bayar ? ` <a href="${esc(o.bukti_bayar)}" target="_blank" rel="noopener">Lihat Bukti</a>` : ''}</td>
             <td><select data-b="${o.kode}">${['belum', 'menunggu_verifikasi', 'lunas'].map((s) => `<option ${s === o.status_bayar ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
             <td>${rp(o.total)}</td>
             <td>${rp(o.dp)}</td>

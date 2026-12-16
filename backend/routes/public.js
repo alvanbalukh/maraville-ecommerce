@@ -3,6 +3,11 @@ const { query, queryOne, getSettings, attachProductImages } = require('../config
 
 const router = express.Router();
 
+const cachePublic = (_req, res, next) => {
+  res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
+  next();
+};
+
 const PRODUCT_QUERY = `
   SELECT p.*, c.nama AS kategori, c.slug
   FROM products p
@@ -10,7 +15,7 @@ const PRODUCT_QUERY = `
   WHERE p.is_active = 1
 `;
 
-router.get('/settings', async (_req, res, next) => {
+router.get('/settings', cachePublic, async (_req, res, next) => {
   try {
     const s = await getSettings();
     res.json(s);
@@ -19,7 +24,7 @@ router.get('/settings', async (_req, res, next) => {
   }
 });
 
-router.get('/categories', async (_req, res, next) => {
+router.get('/categories', cachePublic, async (_req, res, next) => {
   try {
     const rows = await query('SELECT * FROM categories ORDER BY id ASC');
     res.json(rows);
@@ -28,7 +33,7 @@ router.get('/categories', async (_req, res, next) => {
   }
 });
 
-router.get('/products', async (req, res, next) => {
+router.get('/products', cachePublic, async (req, res, next) => {
   try {
     const { kategori } = req.query;
     const rows = kategori
@@ -59,7 +64,7 @@ router.get('/keaslian/:kode', async (req, res, next) => {
   }
 });
 
-router.get('/partners', async (_req, res, next) => {
+router.get('/partners', cachePublic, async (_req, res, next) => {
   try {
     const rows = await query('SELECT * FROM partners ORDER BY id ASC');
     res.json(rows);
@@ -101,7 +106,7 @@ router.post('/reviews', async (req, res, next) => {
   }
 });
 
-router.get('/payment-methods', async (_req, res, next) => {
+router.get('/payment-methods', cachePublic, async (_req, res, next) => {
   try {
     const rows = await query(
       'SELECT kode, nama, kelompok, biaya FROM payment_methods WHERE is_active = 1 ORDER BY urutan ASC, id ASC'

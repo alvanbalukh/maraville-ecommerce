@@ -15,7 +15,8 @@
         <h2>Lacak Pesanan &amp; Penanganan Keluhan</h2>
         <div class="cols">
           <div class="box">
-            <h3>Lacak Status Pesanan</h3>
+            <h3>Lacak Status Pengiriman Produk</h3>
+            <p class="muted">Khusus untuk pembelian produk jadi (tidak berlaku untuk sewa maupun jahit custom).</p>
             <label>Kode Pesanan<input id="lk" placeholder="Contoh: MM..."></label>
             <label>4 Digit Terakhir Nomor WhatsApp<input id="lw" maxlength="4" placeholder="1234"></label>
             <button class="p" id="btnLacak" type="button">Cek Status</button>
@@ -58,14 +59,17 @@
         const o = await apiFetch(
           `/orders/${encodeURIComponent($('#lk').value.trim())}?wa=${encodeURIComponent($('#lw').value)}`
         );
-        $('#lres').innerHTML = `<div class="msg ok">
-          Pesanan <b>${o.kode}</b> (${o.tipe})<br>
-          Status: <b>${o.status.replace('_', ' ')}</b><br>
-          Pembayaran: ${o.status_bayar.replace('_', ' ')}<br>
-          Total: ${rp(o.total)}${o.dp ? ` (DP ${rp(o.dp)})` : ''}<br>
-          Estimasi selesai: ${o.estimasi_selesai || '-'}<br>
-          ${o.no_resi ? `Ekspedisi: <b>${esc(o.ekspedisi)}</b> &bull; Resi: <b>${esc(o.no_resi)}</b>` : ''}
-        </div>`;
+        $('#lres').innerHTML =
+          o.tipe !== 'beli'
+            ? `<div class="msg">Pesanan <b>${o.kode}</b> adalah pesanan <b>${o.tipe}</b> (status: <b>${o.status.replace('_', ' ')}</b>). Pelacakan pengiriman/resi hanya untuk pembelian produk.</div>`
+            : `<div class="msg ok">
+                Pesanan <b>${o.kode}</b> (${o.tipe})<br>
+                Status: <b>${o.status.replace('_', ' ')}</b><br>
+                Pembayaran: ${o.status_bayar.replace('_', ' ')}<br>
+                Total: ${rp(o.total)}<br>
+                Estimasi selesai: ${o.estimasi_selesai || '-'}<br>
+                ${o.no_resi ? `Ekspedisi: <b>${esc(o.ekspedisi)}</b> &bull; Resi: <b>${esc(o.no_resi)}</b>` : 'Resi belum diinput admin.'}
+              </div>`;
       } catch (err) {
         $('#lres').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
       }

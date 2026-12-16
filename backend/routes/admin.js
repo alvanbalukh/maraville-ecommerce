@@ -178,6 +178,7 @@ const PRODUCT_COLS = [
   'kode_keaslian',
   'harga',
   'stok',
+  'varian',
   'estimasi_hari',
   'gambar_url',
   'video_url',

@@ -2,6 +2,14 @@ import { $, rp, esc, apiFetch } from './api.js';
 import { initLayout, addToCart } from './layout.js';
 
 let P = [];
+let activeKategori = '';
+
+function parseVariants(p) {
+  if (p.varian && String(p.varian).trim()) {
+    return String(p.varian).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
 
 function getProductImages(p) {
   if (Array.isArray(p.images) && p.images.length) return p.images;
@@ -59,7 +67,7 @@ function openProductModal(productId, startIdx = 0) {
     }
     <h3 style="margin-top:14px">${esc(p.nama)}</h3>
     <p class="muted" style="margin:4px 0">${esc(p.kategori)}${p.asal_daerah ? ' &bull; ' + esc(p.asal_daerah) : ''}</p>
-    <p class="price" style="margin:6px 0">${rp(p.harga)}${p.is_custom ? ' (mulai dari)' : ''}</p>
+    <p class="price" style="margin:6px 0">${rp(p.harga)}</p>
     <span class="badge">Estimasi &plusmn;${p.estimasi_hari || 3} hari${p.kode_keaslian ? ' &bull; ' + esc(p.kode_keaslian) : ''}</span>
     <p>${esc(p.deskripsi)}</p>
     ${
@@ -68,11 +76,19 @@ function openProductModal(productId, startIdx = 0) {
         : ''
     }
     ${p.video_url ? `<p><a href="${esc(p.video_url)}" target="_blank" rel="noopener">Lihat video produk</a></p>` : ''}
+    ${
+      (() => {
+        const vars = parseVariants(p);
+        return vars.length
+          ? `<label style="margin-top:10px">Pilih Varian / Ukuran<select id="mVar">${vars.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select></label>`
+          : '';
+      })()
+    }
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
       ${
         !p.is_custom && p.stok < 1
           ? '<span class="err">Stok habis</span>'
-          : `<button type="button" class="p add" data-id="${p.id}">Tambah ke keranjang</button>`
+          : `<button type="button" class="p add" data-id="${p.id}" data-from-modal="1">Tambah ke keranjang</button>`
       }
       <button type="button" id="mClose">Tutup</button>
     </div>`;
@@ -127,7 +143,7 @@ function drawProd(list) {
         <div class="b">
           <h3>${esc(p.nama)}</h3>
           <span class="muted">${esc(p.kategori)}${p.asal_daerah ? ' &bull; ' + esc(p.asal_daerah) : ''}</span>
-          <span class="price">${rp(p.harga)}${p.is_custom ? ' (mulai dari)' : ''}</span>
+          <span class="price">${rp(p.harga)}</span>
           <span class="badge">Estimasi &plusmn;${p.estimasi_hari || 3} hari${p.kode_keaslian ? ' &bull; ' + esc(p.kode_keaslian) : ''}</span>
           <span class="muted">${esc(p.deskripsi)}</span>
           ${
@@ -136,6 +152,14 @@ function drawProd(list) {
               : ''
           }
           ${p.video_url ? `<a class="muted" href="${esc(p.video_url)}" target="_blank" rel="noopener">Lihat video produk</a>` : ''}
+          ${
+            (() => {
+              const vars = parseVariants(p);
+              return vars.length
+                ? `<select class="var-sel" aria-label="Pilih varian">${vars.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`
+                : '';
+            })()
+          }
           ${
             !p.is_custom && p.stok < 1
               ? '<span class="err">Stok habis</span>'
@@ -148,17 +172,47 @@ function drawProd(list) {
     : '<p class="muted">Belum ada produk di kategori ini.</p>';
 }
 
+function applyFilters() {
+  const q = ($('#qSearch')?.value || '').trim().toLowerCase();
+  const daerah = $('#fDaerah')?.value || '';
+  const hargaRange = $('#fHarga')?.value || '';
+  const [minH, maxH] = hargaRange ? hargaRange.split('-').map(Number) : [0, Infinity];
+
+  const filtered = P.filter((p) => {
+    if (activeKategori && p.slug !== activeKategori) return false;
+    if (daerah && p.asal_daerah !== daerah) return false;
+    if (p.harga < minH || p.harga > maxH) return false;
+    if (q) {
+      const hay = `${p.nama} ${p.deskripsi || ''} ${p.cerita_motif || ''} ${p.asal_daerah || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  drawProd(filtered);
+}
+
 async function init() {
   try {
     const { products, settings } = await initLayout('index');
     P = products;
     if (settings.tagline) $('#tagline').textContent = settings.tagline;
 
+    const daerahList = [...new Set(P.map((p) => p.asal_daerah).filter(Boolean))].sort();
+    if ($('#fDaerah')) {
+      $('#fDaerah').innerHTML =
+        '<option value="">Semua Daerah</option>' +
+        daerahList.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    }
+
     const c = await apiFetch('/categories');
     $('#tabs').innerHTML =
       `<button class="on" data-k="">Semua</button>` +
       c.map((x) => `<button data-k="${x.slug}">${esc(x.nama)}</button>`).join('');
-    drawProd(P);
+    applyFilters();
+
+    $('#qSearch')?.addEventListener('input', applyFilters);
+    $('#fDaerah')?.addEventListener('change', applyFilters);
+    $('#fHarga')?.addEventListener('change', applyFilters);
   } catch (err) {
     $('#prod').innerHTML = `<div class="msg err">Gagal terhubung ke backend API (${esc(err.message)}). Pastikan backend Node.js dan MySQL XAMPP sudah berjalan.</div>`;
   }
@@ -168,7 +222,8 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   if (t.dataset.k !== undefined && t.closest('#tabs')) {
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === t));
-    drawProd(t.dataset.k ? P.filter((p) => p.slug === t.dataset.k) : P);
+    activeKategori = t.dataset.k;
+    applyFilters();
   }
   if (t.dataset.slide) {
     const card = t.closest('.card');
@@ -185,7 +240,13 @@ document.addEventListener('click', (e) => {
     openProductModal(t.dataset.open, Number(card?.dataset.idx || 0));
   }
   if (t.classList.contains('add')) {
-    addToCart(t.dataset.id, 1);
+    let varian = '';
+    if (t.dataset.fromModal) {
+      varian = $('#mVar')?.value || '';
+    } else {
+      varian = t.closest('.card')?.querySelector('.var-sel')?.value || '';
+    }
+    addToCart(t.dataset.id, 1, varian);
     t.textContent = 'Ditambahkan ✓';
   }
 });

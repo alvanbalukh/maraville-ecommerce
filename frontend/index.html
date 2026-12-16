@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Maraville Modiest — Tenun NTT Elegan &amp; Jahit Custom</title>
+  <meta name="description" content="Maraville Modiest Kupang: Katalog kaos tenun, kain tenun NTT asli (Alor, Flores Timur, Sabu), jasa jahit custom, sewa busana acara, dan seragam instansi.">
+  <meta property="og:title" content="Maraville Modiest — Tenun NTT Elegan &amp; Jahit Custom">
+  <meta property="og:description" content="Tenun NTT elegan, desain khas. Beli kaos &amp; kain tenun, pesan jahit custom dengan estimasi jelas, atau sewa untuk acara.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://maraville-ecommerce.vercel.app/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -37,6 +43,18 @@
       <div class="w">
         <h2>Katalog Produk &amp; Layanan</h2>
         <div class="tabs" id="tabs"></div>
+        <div class="filter-bar">
+          <input id="qSearch" type="search" placeholder="Cari produk atau motif (misal: Alor, kaos, outer)...">
+          <select id="fDaerah">
+            <option value="">Semua Daerah</option>
+          </select>
+          <select id="fHarga">
+            <option value="">Semua Harga</option>
+            <option value="0-200000">Di bawah Rp200.000</option>
+            <option value="200000-400000">Rp200.000 - Rp400.000</option>
+            <option value="400000-99999999">Di atas Rp400.000</option>
+          </select>
+        </div>
         <div class="grid" id="prod"></div>
       </div>
     </section>
