@@ -6,8 +6,6 @@ Website e-commerce dan layanan tenun NTT untuk **Maravel Modis (Kupang)** dengan
 
 ```text
 Maraville_Modiest/
-├── database/
-│   └── schema_xampp.sql   # Skema MySQL/MariaDB (XAMPP / Aiven) + data awal
 ├── backend/               # Node.js + Express + MySQL2 REST API
 │   ├── config/db.js
 │   ├── middleware/auth.js
